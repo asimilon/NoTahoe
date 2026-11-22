@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build universal app bundle
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_BUILD: ${{ github.run_number }}
+        run: |
+          chmod +x scripts/build-app.sh
+          ./scripts/build-app.sh
+
+      - name: Package release archive and checksum
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p dist
+          ARCHIVE="NoTahoe-${TAG}-universal.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/NoTahoe.app "dist/${ARCHIVE}"
+          (cd dist && shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          echo "archive=${ARCHIVE}" >> "$GITHUB_OUTPUT"
+          cat "dist/${ARCHIVE}.sha256"
+        id: package
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: |
+          cat <<'EOF' > dist/release-notes.md
+          ### Installation
+
+          1. Download and unzip `NoTahoe.app` from the assets below.
+          2. Move `NoTahoe.app` into `/Applications`.
+          3. Because this build is ad-hoc signed (not Apple-notarized), clear Gatekeeper quarantine on first launch if macOS blocks it:
+             ```bash
+             xattr -dr com.apple.quarantine /Applications/NoTahoe.app
+             ```
+          4. Open `/Applications/NoTahoe.app`.
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "dist/${ARCHIVE}" \
+              "dist/${ARCHIVE}.sha256" \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              "dist/${ARCHIVE}" \
+              "dist/${ARCHIVE}.sha256" \
+              --title "NoTahoe ${TAG}" \
+              --notes-file dist/release-notes.md \
+              --generate-notes
+          fi
