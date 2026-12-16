@@ -44,8 +44,28 @@ fi
 if [[ -n "${APP_BUILD:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD" "$CONTENTS_DIR/Info.plist"
 fi
-if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
-    cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+ICON_PNG="$ROOT_DIR/Resources/AppIcon-1024.png"
+ICON_ICNS="$ROOT_DIR/Resources/AppIcon.icns"
+if [[ -f "$ICON_PNG" ]] && [[ ! -f "$ICON_ICNS" || "$ICON_PNG" -nt "$ICON_ICNS" ]]; then
+    echo "Generating AppIcon.icns from AppIcon-1024.png..."
+    TMP_ICON_DIR="$(mktemp -d)"
+    ICONSET_DIR="$TMP_ICON_DIR/AppIcon.iconset"
+    mkdir -p "$ICONSET_DIR"
+    sips -z 16 16     "$ICON_PNG" --out "$ICONSET_DIR/icon_16x16.png" >/dev/null
+    sips -z 32 32     "$ICON_PNG" --out "$ICONSET_DIR/icon_16x16@2x.png" >/dev/null
+    sips -z 32 32     "$ICON_PNG" --out "$ICONSET_DIR/icon_32x32.png" >/dev/null
+    sips -z 64 64     "$ICON_PNG" --out "$ICONSET_DIR/icon_32x32@2x.png" >/dev/null
+    sips -z 128 128   "$ICON_PNG" --out "$ICONSET_DIR/icon_128x128.png" >/dev/null
+    sips -z 256 256   "$ICON_PNG" --out "$ICONSET_DIR/icon_128x128@2x.png" >/dev/null
+    sips -z 256 256   "$ICON_PNG" --out "$ICONSET_DIR/icon_256x256.png" >/dev/null
+    sips -z 512 512   "$ICON_PNG" --out "$ICONSET_DIR/icon_256x256@2x.png" >/dev/null
+    sips -z 512 512   "$ICON_PNG" --out "$ICONSET_DIR/icon_512x512.png" >/dev/null
+    sips -s format png "$ICON_PNG" --out "$ICONSET_DIR/icon_512x512@2x.png" >/dev/null
+    iconutil -c icns "$ICONSET_DIR" -o "$ICON_ICNS"
+    rm -rf "$TMP_ICON_DIR"
+fi
+if [[ -f "$ICON_ICNS" ]]; then
+    cp "$ICON_ICNS" "$RESOURCES_DIR/AppIcon.icns"
 fi
 printf "APPL????" > "$CONTENTS_DIR/PkgInfo"
 

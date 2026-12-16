@@ -68,6 +68,10 @@ Because the build is not signed with an Apple Developer certificate or notarized
 xattr -dr com.apple.quarantine /Applications/NoTahoe.app
 ```
 
+## Credits
+
+- App icon source photo: [PxHere #1489901](https://pxhere.com/en/photo/1489901) (CC0 Public Domain).
+
 ## License
 
 Licensed under the [GNU General Public License v3.0](LICENSE).
